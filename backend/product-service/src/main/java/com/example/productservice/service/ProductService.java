@@ -79,8 +79,7 @@ public class ProductService {
                 ? request.slug().trim()
                 : generateSlug(request.name());
         if (productRepository.existsBySlug(slug)) {
-            slug = slug + "-" + (System.currentTimeMillis() % 10000);
-        }
+throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slug sản phẩm đã tồn tại");        }
 
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy danh mục"));
