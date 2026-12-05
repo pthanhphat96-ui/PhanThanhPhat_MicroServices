@@ -180,9 +180,6 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Không tìm thấy user với ID: " + id);
         }
-        // TODO: Khi order-service (port 8082) hoàn thành, gọi REST API (RestClient/Feign)
-        // sang GET http://localhost:8082/api/orders/exists/user/{id} để kiểm tra;
-        // nếu user đã có đơn hàng thì ném 400 BAD_REQUEST không cho xóa.
         userRepository.deleteById(id);
     }
 
