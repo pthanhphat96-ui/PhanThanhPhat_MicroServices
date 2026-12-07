@@ -1,9 +1,11 @@
 package com.example.orderservice.service;
 
+import com.example.orderservice.client.ProductClient;
 import com.example.orderservice.dto.request.OrderItemRequest;
 import com.example.orderservice.dto.request.OrderRequest;
 import com.example.orderservice.dto.response.OrderItemResponse;
 import com.example.orderservice.dto.response.OrderResponse;
+import com.example.orderservice.dto.response.ProductResponse;
 import com.example.orderservice.entity.Order;
 import com.example.orderservice.entity.OrderItem;
 import com.example.orderservice.entity.enums.OrderStatus;
@@ -25,13 +27,20 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
+    private final ProductClient productClient;
 
     public OrderService(OrderRepository orderRepository,
-                        CartRepository cartRepository,
-                        CartItemRepository cartItemRepository) {
+            CartRepository cartRepository,
+            CartItemRepository cartItemRepository,
+            ProductClient productClient) {
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
+        this.productClient = productClient;
+    }
+
+    public ProductResponse getProduct(Long productId) {
+        return productClient.getById(productId);
     }
 
     public List<OrderResponse> getAll() {
@@ -73,15 +82,8 @@ public class OrderService {
 
     @Transactional
     public OrderResponse create(OrderRequest request) {
-        BigDecimal subTotal = BigDecimal.ZERO;
-        for (OrderItemRequest itemReq : request.items()) {
-            BigDecimal lineTotal = itemReq.price().multiply(BigDecimal.valueOf(itemReq.quantity()));
-            subTotal = subTotal.add(lineTotal);
-        }
-
         BigDecimal discount = request.discountAmount() != null ? request.discountAmount() : BigDecimal.ZERO;
         BigDecimal shippingFee = request.shippingFee() != null ? request.shippingFee() : BigDecimal.ZERO;
-        BigDecimal totalAmount = subTotal.subtract(discount).add(shippingFee).max(BigDecimal.ZERO);
 
         Order order = Order.builder()
                 .userId(request.userId())
@@ -89,7 +91,7 @@ public class OrderService {
                 .receiverPhone(request.receiverPhone())
                 .shippingAddress(request.shippingAddress())
                 .note(request.note())
-                .totalAmount(totalAmount)
+                .totalAmount(BigDecimal.ZERO)
                 .discountAmount(discount)
                 .shippingFee(shippingFee)
                 .voucherCode(request.voucherCode())
@@ -98,24 +100,38 @@ public class OrderService {
                         : "COD")
                 .build();
 
+        BigDecimal subTotal = BigDecimal.ZERO;
         for (OrderItemRequest itemReq : request.items()) {
+            // Gọi sang product-service để lấy giá thật của sản phẩm
+            ProductResponse product = productClient.getById(itemReq.productId());
+            if (product == null || product.price() == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Không lấy được giá sản phẩm ID: " + itemReq.productId());
+            }
+
+            BigDecimal lineTotal = product.price().multiply(BigDecimal.valueOf(itemReq.quantity()));
+            subTotal = subTotal.add(lineTotal);
+
             OrderItem item = OrderItem.builder()
                     .order(order)
                     .productId(itemReq.productId())
                     .variantId(itemReq.variantId())
                     .quantity(itemReq.quantity())
-                    .price(itemReq.price())
-                    .costPrice(itemReq.costPrice() != null ? itemReq.costPrice() : BigDecimal.ZERO)
+                    .price(product.price())
+                    .costPrice(BigDecimal.ZERO)
                     .build();
             order.getOrderItems().add(item);
         }
+
+        BigDecimal totalAmount = subTotal.subtract(discount).add(shippingFee).max(BigDecimal.ZERO);
+        order.setTotalAmount(totalAmount);
 
         Order savedOrder = orderRepository.save(order);
 
         // Xóa giỏ hàng của user sau khi đặt hàng thành công (nếu có giỏ)
         cartRepository.findByUserId(request.userId()).ifPresent(cart -> {
             cart.getCartItems().clear();
-            cartItemRepository.deleteByCartId(cart.getId());
+            cartRepository.save(cart);
         });
 
         return toResponse(savedOrder);
@@ -168,8 +184,7 @@ public class OrderService {
                         item.getProductId(),
                         item.getVariantId(),
                         item.getQuantity(),
-                        item.getPrice()
-                ))
+                        item.getPrice()))
                 .toList();
 
         return new OrderResponse(
@@ -190,7 +205,6 @@ public class OrderService {
                 order.getCancelReason(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
-                items
-        );
+                items);
     }
 }

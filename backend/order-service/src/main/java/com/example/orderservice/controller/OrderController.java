@@ -2,6 +2,7 @@ package com.example.orderservice.controller;
 
 import com.example.orderservice.dto.request.OrderRequest;
 import com.example.orderservice.dto.response.OrderResponse;
+import com.example.orderservice.dto.response.ProductResponse;
 import com.example.orderservice.service.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/orders")
+
 public class OrderController {
 
     private final OrderService orderService;
@@ -48,6 +50,11 @@ public class OrderController {
     @GetMapping("/exists/user/{userId}")
     public ResponseEntity<Boolean> existsByUserId(@PathVariable Long userId) {
         return ResponseEntity.ok(orderService.existsByUserId(userId));
+    }
+
+    @GetMapping("/product/{id}")
+    public ResponseEntity<ProductResponse> getProduct(@PathVariable Long id) {
+        return ResponseEntity.ok(orderService.getProduct(id));
     }
 
     @PostMapping
