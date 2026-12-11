@@ -15,7 +15,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
+import com.example.productservice.entity.ProductImage;
+import com.example.productservice.repository.ProductImageRepository;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 
@@ -26,13 +27,16 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
+    private final ProductImageRepository productImageRepository;
 
     public ProductService(ProductRepository productRepository,
             CategoryRepository categoryRepository,
-            BrandRepository brandRepository) {
+            BrandRepository brandRepository,
+            ProductImageRepository productImageRepository) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.brandRepository = brandRepository;
+        this.productImageRepository = productImageRepository;
     }
 
     public Page<ProductResponse> getAll(int page, int size) {
@@ -79,7 +83,8 @@ public class ProductService {
                 ? request.slug().trim()
                 : generateSlug(request.name());
         if (productRepository.existsBySlug(slug)) {
-throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slug sản phẩm đã tồn tại");        }
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slug sản phẩm đã tồn tại");
+        }
 
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy danh mục"));
@@ -146,10 +151,14 @@ throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slug sản phẩm đ�
         if (!productRepository.existsById(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy sản phẩm với ID: " + id);
         }
+        productImageRepository.deleteByProductId(id);
         productRepository.deleteById(id);
     }
 
     private ProductResponse toResponse(Product p) {
+        String imageUrl = productImageRepository.findFirstByProductIdAndIsPrimaryTrue(p.getId())
+                .map(ProductImage::getImageUrl)
+                .orElse(null);
         return new ProductResponse(
                 p.getId(),
                 p.getName(),
@@ -163,7 +172,8 @@ throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Slug sản phẩm đ�
                 p.getCategory() != null ? p.getCategory().getId() : null,
                 p.getCategory() != null ? p.getCategory().getName() : null,
                 p.getBrand() != null ? p.getBrand().getId() : null,
-                p.getBrand() != null ? p.getBrand().getName() : null);
+                p.getBrand() != null ? p.getBrand().getName() : null,
+                imageUrl);
     }
 
     private String generateSlug(String text) {

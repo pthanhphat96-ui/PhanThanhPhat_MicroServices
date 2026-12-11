@@ -1,4 +1,4 @@
-package com.example.orderservice.dto.exception;
+package com.example.orderservice.exception;
 
 public class ResourceNotFoundException
         extends RuntimeException {
