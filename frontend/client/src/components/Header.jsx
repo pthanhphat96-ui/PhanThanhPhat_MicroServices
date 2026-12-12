@@ -1,5 +1,5 @@
 import { NavLink, Link } from 'react-router-dom';
-import { ShoppingBag, ShoppingCart, Store, ClipboardList } from 'lucide-react';
+import { ShoppingBag, ShoppingCart, Store, ClipboardList, Shield } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 
 export default function Header() {
@@ -25,6 +25,11 @@ export default function Header() {
           <NavLink to="/orders" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <ClipboardList size={16} /> Đơn hàng
+            </span>
+          </NavLink>
+          <NavLink to="/admin" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Shield size={16} /> Quản trị
             </span>
           </NavLink>
         </nav>

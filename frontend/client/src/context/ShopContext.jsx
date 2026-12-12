@@ -10,6 +10,14 @@ export function ShopProvider({ children }) {
   const [users, setUsers] = useState([]);
   const [cart, setCart] = useState({ id: null, userId: 1, items: [] });
   const [productMap, setProductMap] = useState({});
+  const [selectedVariants, setSelectedVariants] = useState(() => {
+    try {
+      const saved = localStorage.getItem('shop_selected_variants');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
   const [toast, setToast] = useState(null);
 
   const showToast = useCallback((message, type = 'success') => {
@@ -57,13 +65,37 @@ export function ShopProvider({ children }) {
     refreshCart(userId);
   }, [userId, refreshCart]);
 
-  const addToCart = async (productId, quantity = 1) => {
+  const selectVariant = useCallback((productId, variant) => {
+    setSelectedVariants((prev) => {
+      const next = { ...prev, [productId]: variant };
+      try {
+        localStorage.setItem('shop_selected_variants', JSON.stringify(next));
+      } catch {
+        // ignore storage error
+      }
+      return next;
+    });
+  }, []);
+
+  const addToCart = async (productId, quantity = 1, variant = null) => {
     try {
-      const updated = await cartService.addItem(userId, productId, quantity);
+      if (variant) {
+        selectVariant(productId, variant);
+      }
+      const updated = await cartService.addItem(userId, productId, quantity, variant?.id ?? null);
       setCart(updated);
       showToast('Đã thêm sản phẩm vào giỏ hàng!');
     } catch (err) {
       showToast(err.response?.data?.message || 'Không thể thêm vào giỏ hàng', 'error');
+    }
+  };
+
+  const updateItemVariant = async (itemId, variantId) => {
+    try {
+      const updated = await cartService.updateVariant(itemId, variantId);
+      setCart(updated);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Không thể đổi màu sản phẩm', 'error');
     }
   };
 
@@ -109,10 +141,13 @@ export function ShopProvider({ children }) {
         currentUser,
         cart,
         productMap,
+        selectedVariants,
+        selectVariant,
         totalItems,
         refreshCart,
         addToCart,
         updateItemQuantity,
+        updateItemVariant,
         removeItem,
         clearCart,
         showToast,

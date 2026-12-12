@@ -38,6 +38,14 @@ public class CartController {
         return ResponseEntity.ok(cartService.updateItemQuantity(itemId, quantity));
     }
 
+    // Đổi biến thể (màu/size) của 1 item trong giỏ
+    @PutMapping("/items/{itemId}/variant")
+    public ResponseEntity<CartResponse> updateItemVariant(
+            @PathVariable Long itemId,
+            @RequestParam(required = false) Long variantId) {
+        return ResponseEntity.ok(cartService.updateItemVariant(itemId, variantId));
+    }
+
     // Xóa 1 item khỏi giỏ hàng
     @DeleteMapping("/items/{itemId}")
     public ResponseEntity<CartResponse> removeItem(@PathVariable Long itemId) {

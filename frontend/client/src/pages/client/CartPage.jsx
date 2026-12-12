@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, ShoppingBag, Trash2 } from 'lucide-react';
 import { useShop } from '../../context/ShopContext';
 import { orderService } from '../../services/orderService';
+import { productService } from '../../services/productService';
 import { formatVND, getProductImage } from '../../utils/format';
 
 export default function CartPage() {
@@ -12,7 +13,10 @@ export default function CartPage() {
     currentUser,
     cart,
     productMap,
+    selectedVariants,
+    selectVariant,
     updateItemQuantity,
+    updateItemVariant,
     removeItem,
     clearCart,
     refreshCart,
@@ -25,6 +29,7 @@ export default function CartPage() {
   const [note, setNote] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('COD');
   const [submitting, setSubmitting] = useState(false);
+  const [variantsByProduct, setVariantsByProduct] = useState({});
 
   useEffect(() => {
     if (currentUser) {
@@ -35,6 +40,66 @@ export default function CartPage() {
   }, [currentUser]);
 
   const items = cart.items || [];
+
+  useEffect(() => {
+    const productIds = [...new Set(items.map((item) => item.productId))];
+    if (productIds.length === 0) return;
+    Promise.all(
+      productIds.map((pid) =>
+        productService
+          .getVariants(pid)
+          .then((list) => [pid, Array.isArray(list) ? list : []])
+          .catch(() => [pid, []])
+      )
+    ).then((entries) => {
+      const map = Object.fromEntries(entries);
+      setVariantsByProduct(map);
+    });
+  }, [cart.items]);
+
+  const getItemVariantState = (item) => {
+    const allVars = variantsByProduct[item.productId] || [];
+    const inStockVars = allVars.filter((v) => (v.stockQuantity ?? 0) > 0);
+    if (allVars.length === 0) {
+      return { hasVariants: false, inStockVars: [], liveChosen: null, isOutOfStock: false, errorMsg: '' };
+    }
+    const targetVariantId = item.variantId ?? selectedVariants?.[item.productId]?.id ?? null;
+    const liveChosen = allVars.find((v) => v.id === targetVariantId) || null;
+    if (inStockVars.length === 0) {
+      return {
+        hasVariants: true,
+        inStockVars,
+        liveChosen,
+        isOutOfStock: true,
+        errorMsg: 'Sản phẩm đã hết hàng tất cả các màu.',
+      };
+    }
+    if (!liveChosen || (liveChosen.stockQuantity ?? 0) <= 0) {
+      const oldLabel = liveChosen ? [liveChosen.color, liveChosen.size].filter(Boolean).join(' - ') : '';
+      return {
+        hasVariants: true,
+        inStockVars,
+        liveChosen: null,
+        isOutOfStock: true,
+        errorMsg: oldLabel
+          ? `Sản phẩm đã hết màu (${oldLabel}), vui lòng chọn màu khác.`
+          : 'Vui lòng chọn màu sắc còn hàng.',
+      };
+    }
+    if (item.quantity > (liveChosen.stockQuantity ?? 0)) {
+      return {
+        hasVariants: true,
+        inStockVars,
+        liveChosen,
+        isOutOfStock: true,
+        errorMsg: `Màu này chỉ còn ${liveChosen.stockQuantity} sản phẩm trong kho.`,
+      };
+    }
+    return { hasVariants: true, inStockVars, liveChosen, isOutOfStock: false, errorMsg: '' };
+  };
+
+  const hasInvalidCartItem = items.some((item) => getItemVariantState(item).isOutOfStock);
+
   const subTotal = items.reduce((sum, item) => {
     const p = productMap[item.productId];
     return sum + (p ? Number(p.price) * item.quantity : 0);
@@ -44,6 +109,10 @@ export default function CartPage() {
     e.preventDefault();
     if (items.length === 0) {
       showToast('Giỏ hàng đang trống!', 'error');
+      return;
+    }
+    if (hasInvalidCartItem) {
+      showToast('Có sản phẩm hết màu hoặc vượt tồn kho, vui lòng chọn màu khác!', 'error');
       return;
     }
 
@@ -60,6 +129,7 @@ export default function CartPage() {
         paymentMethod,
         items: items.map((item) => ({
           productId: item.productId,
+          variantId: item.variantId ?? selectedVariants?.[item.productId]?.id ?? null,
           quantity: item.quantity,
         })),
       };
@@ -103,6 +173,7 @@ export default function CartPage() {
         {items.map((item) => {
           const product = productMap[item.productId];
           const lineTotal = product ? Number(product.price) * item.quantity : 0;
+          const vState = getItemVariantState(item);
           return (
             <div key={item.id} className="cart-item-row" style={{ padding: '14px 0' }}>
               <img
@@ -120,6 +191,49 @@ export default function CartPage() {
                 <div style={{ color: '#64748b', fontSize: '0.88rem', marginTop: 2 }}>
                   Đơn giá: {product ? formatVND(product.price) : '---'}
                 </div>
+
+                {vState.hasVariants && (
+                  <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {vState.inStockVars.length > 0 && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: '0.82rem', color: '#475569', fontWeight: 600 }}>
+                          Màu sắc:
+                        </span>
+                        <select
+                          className="input"
+                          style={{ width: 'auto', padding: '4px 8px', fontSize: '0.82rem' }}
+                          value={vState.liveChosen?.id || ''}
+                          onChange={(e) => {
+                            const picked = vState.inStockVars.find(
+                              (v) => v.id === Number(e.target.value)
+                            );
+                            if (picked) {
+                              updateItemVariant(item.id, picked.id);
+                              selectVariant(item.productId, picked);
+                            }
+                          }}
+                        >
+                          {!vState.liveChosen && (
+                            <option value="">-- Chọn màu khác --</option>
+                          )}
+                          {vState.inStockVars.map((v) => {
+                            const label = [v.color, v.size].filter(Boolean).join(' - ') || `Biến thể #${v.id}`;
+                            return (
+                              <option key={v.id} value={v.id}>
+                                {label} (Còn {v.stockQuantity})
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
+                    {vState.isOutOfStock && (
+                      <div style={{ color: '#dc2626', fontSize: '0.82rem', fontWeight: 700 }}>
+                        {vState.errorMsg}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="qty-box">
@@ -228,9 +342,18 @@ export default function CartPage() {
           <span style={{ color: '#dc2626', fontSize: '1.2rem' }}>{formatVND(subTotal)}</span>
         </div>
 
-        <button type="submit" className="btn btn-success" style={{ width: '100%' }} disabled={submitting}>
+        <button
+          type="submit"
+          className="btn btn-success"
+          style={{ width: '100%' }}
+          disabled={submitting || hasInvalidCartItem}
+        >
           <CheckCircle2 size={18} />
-          {submitting ? 'Đang tạo đơn hàng...' : 'Xác nhận đặt hàng'}
+          {submitting
+            ? 'Đang tạo đơn hàng...'
+            : hasInvalidCartItem
+              ? 'Vui lòng chọn màu còn hàng'
+              : 'Xác nhận đặt hàng'}
         </button>
       </form>
     </div>

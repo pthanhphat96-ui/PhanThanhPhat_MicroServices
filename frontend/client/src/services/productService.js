@@ -27,4 +27,12 @@ export const productService = {
     });
     return res.data;
   },
+  getImages: async (productId) => {
+    const res = await productApi.get(`/product-images/product/${productId}`);
+    return res.data;
+  },
+  getVariants: async (productId) => {
+    const res = await productApi.get(`/product-variants/product/${productId}`);
+    return res.data;
+  },
 };

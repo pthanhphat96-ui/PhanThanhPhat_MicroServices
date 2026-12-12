@@ -1,6 +1,7 @@
 package com.example.orderservice.service;
 
 import com.example.orderservice.client.ProductClient;
+import com.example.orderservice.dto.request.OrderInventoryMessage;
 import com.example.orderservice.dto.request.OrderItemRequest;
 import com.example.orderservice.dto.request.OrderRequest;
 import com.example.orderservice.dto.response.OrderItemResponse;
@@ -9,6 +10,7 @@ import com.example.orderservice.dto.response.ProductResponse;
 import com.example.orderservice.entity.Order;
 import com.example.orderservice.entity.OrderItem;
 import com.example.orderservice.entity.enums.OrderStatus;
+import com.example.orderservice.messaging.OrderInventoryProducer;
 import com.example.orderservice.repository.CartItemRepository;
 import com.example.orderservice.repository.CartRepository;
 import com.example.orderservice.repository.OrderRepository;
@@ -28,15 +30,18 @@ public class OrderService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductClient productClient;
+    private final OrderInventoryProducer orderInventoryProducer;
 
     public OrderService(OrderRepository orderRepository,
             CartRepository cartRepository,
             CartItemRepository cartItemRepository,
-            ProductClient productClient) {
+            ProductClient productClient,
+            OrderInventoryProducer orderInventoryProducer) {
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.productClient = productClient;
+        this.orderInventoryProducer = orderInventoryProducer;
     }
 
     public ProductResponse getProduct(Long productId) {
@@ -133,6 +138,16 @@ public class OrderService {
             cart.getCartItems().clear();
             cartRepository.save(cart);
         });
+
+        // Gửi yêu cầu trừ tồn kho bất đồng bộ sang product-service qua RabbitMQ
+        List<OrderInventoryMessage.OrderInventoryItem> inventoryItems = savedOrder.getOrderItems().stream()
+                .map(item -> new OrderInventoryMessage.OrderInventoryItem(
+                        item.getProductId(),
+                        item.getVariantId(),
+                        item.getQuantity()))
+                .toList();
+        orderInventoryProducer.sendInventoryDeduction(
+                new OrderInventoryMessage(savedOrder.getId(), savedOrder.getOrderCode(), inventoryItems));
 
         return toResponse(savedOrder);
     }

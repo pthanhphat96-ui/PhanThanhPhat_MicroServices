@@ -5,13 +5,19 @@ export const cartService = {
     const res = await orderApi.get(`/carts/user/${userId}`);
     return res.data;
   },
-  addItem: async (userId, productId, quantity = 1) => {
-    const res = await orderApi.post('/carts/items', { userId, productId, quantity });
+  addItem: async (userId, productId, quantity = 1, variantId = null) => {
+    const res = await orderApi.post('/carts/items', { userId, productId, variantId, quantity });
     return res.data;
   },
   updateQuantity: async (itemId, quantity) => {
     const res = await orderApi.put(`/carts/items/${itemId}`, null, {
       params: { quantity },
+    });
+    return res.data;
+  },
+  updateVariant: async (itemId, variantId) => {
+    const res = await orderApi.put(`/carts/items/${itemId}/variant`, null, {
+      params: { variantId },
     });
     return res.data;
   },

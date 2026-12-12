@@ -34,6 +34,9 @@ public class CartItem {
     @Column(name="product_id",nullable=false)
     private Long productId;
 
+    @Column(name="variant_id")
+    private Long variantId;
+
     @Builder.Default
     @Column(nullable=false)
     private Integer quantity=1;

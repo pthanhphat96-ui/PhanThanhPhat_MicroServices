@@ -10,6 +10,8 @@ public record CartItemRequest(
         @NotNull(message = "Product ID không được để trống")
         Long productId,
 
+        Long variantId,
+
         @NotNull(message = "Số lượng không được để trống")
         @Positive(message = "Số lượng phải lớn hơn 0")
         Integer quantity

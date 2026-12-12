@@ -33,13 +33,16 @@ public class CartService {
         return toResponse(cart);
     }
 
-    // Thêm sản phẩm vào giỏ (nếu trùng productId thì cộng dồn số lượng)
+    // Thêm sản phẩm vào giỏ (chỉ cộng dồn nếu trùng cả productId và variantId)
     @Transactional
     public CartResponse addToCart(CartItemRequest request) {
         Cart cart = getOrCreateCart(request.userId());
 
-        CartItem item = cartItemRepository
-                .findByCartIdAndProductId(cart.getId(), request.productId())
+        CartItem item = (request.variantId() != null
+                ? cartItemRepository.findByCartIdAndProductIdAndVariantId(
+                        cart.getId(), request.productId(), request.variantId())
+                : cartItemRepository.findByCartIdAndProductIdAndVariantIdIsNull(
+                        cart.getId(), request.productId()))
                 .orElse(null);
 
         if (item != null) {
@@ -49,10 +52,39 @@ public class CartService {
             CartItem newItem = CartItem.builder()
                     .cart(cart)
                     .productId(request.productId())
+                    .variantId(request.variantId())
                     .quantity(request.quantity())
                     .build();
             cart.getCartItems().add(newItem);
             cartItemRepository.save(newItem);
+        }
+
+        return toResponse(cart);
+    }
+
+    // Đổi biến thể (màu/size) của 1 item trong giỏ
+    @Transactional
+    public CartResponse updateItemVariant(Long itemId, Long variantId) {
+        CartItem item = cartItemRepository.findById(itemId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Không tìm thấy sản phẩm trong giỏ với ID: " + itemId));
+
+        Cart cart = item.getCart();
+        CartItem duplicate = (variantId != null
+                ? cartItemRepository.findByCartIdAndProductIdAndVariantId(
+                        cart.getId(), item.getProductId(), variantId)
+                : cartItemRepository.findByCartIdAndProductIdAndVariantIdIsNull(
+                        cart.getId(), item.getProductId()))
+                .orElse(null);
+
+        if (duplicate != null && !duplicate.getId().equals(item.getId())) {
+            duplicate.setQuantity(duplicate.getQuantity() + item.getQuantity());
+            cartItemRepository.save(duplicate);
+            cart.getCartItems().remove(item);
+            cartItemRepository.delete(item);
+        } else {
+            item.setVariantId(variantId);
+            cartItemRepository.save(item);
         }
 
         return toResponse(cart);
@@ -112,6 +144,7 @@ public class CartService {
                 .map(item -> new CartItemResponse(
                         item.getId(),
                         item.getProductId(),
+                        item.getVariantId(),
                         item.getQuantity()
                 ))
                 .toList();
